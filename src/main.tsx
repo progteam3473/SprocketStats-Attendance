@@ -1,13 +1,37 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { CssBaseline, ThemeProvider } from "@mui/material"
+import "@fontsource/roboto/300.css"
+import "@fontsource/roboto/400.css"
+import "@fontsource/roboto/500.css"
+import "@fontsource/roboto/700.css"
 import App from "@/App"
-import "./index.css"
+import theme, { BODY_BACKGROUND } from "@/theme"
 
 createRoot(document.getElementById("root")!).render(
     <StrictMode>
-        <App />
+        <ThemeProvider theme={theme}>
+            <CssBaseline />
+            <GlobalBackground />
+            <App />
+        </ThemeProvider>
     </StrictMode>,
 )
+
+// Fixed so the gradient doesn't shift as content scrolls -- matches the old
+// `background-attachment: fixed` behavior from index.css.
+function GlobalBackground() {
+    return (
+        <div
+            style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: -1,
+                background: BODY_BACKGROUND,
+            }}
+        />
+    )
+}
 
 // Prevent right-click context menu
 document.addEventListener('contextmenu', (e) => e.preventDefault());

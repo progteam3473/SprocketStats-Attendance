@@ -1,91 +1,100 @@
-import { useState } from "react"
-import { KeyRound, ShieldCheck } from "lucide-react"
-import { verifyCode } from "@/lib/api"
-
-const cardStyle = { background: "var(--theme-bg)", borderColor: "var(--theme-border)" }
-const fieldStyle = { background: "color-mix(in oklch, var(--theme-button-bg) 60%, transparent)", borderColor: "var(--theme-border)" }
+import { useEffect, useRef, useState } from "react"
+import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material"
+import KeyIcon from "@mui/icons-material/VpnKey"
+import ShieldCheckIcon from "@mui/icons-material/VerifiedUser"
+import { CARD_ID_LENGTH, digitsOnly } from "@/lib/checkin"
+import type { Toast } from "@/lib/kioskMachine"
 
 /**
- * First-startup screen: a captain / scouting member enters their offline code
- * once. The backend verifies it and answers with an httponly kiosk_auth
- * cookie, which the browser then sends with every later request.
+ * First-startup screen: an admin taps their card or types their offline
+ * code once. Both arrive the same way -- see useKioskMachine's submitEntry
+ * -- this page just owns the raw buffer and hands complete entries off.
  */
-export default function SetupPage({ onAuthorized }: { onAuthorized: () => void }) {
-    const [code, setCode] = useState("")
-    const [submitting, setSubmitting] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+export default function SetupPage({ authorizing, toast, onSubmit }: {
+    authorizing: boolean
+    toast: Toast
+    onSubmit: (raw: string) => void
+}) {
+    const [raw, setRaw] = useState("")
+    const inputRef = useRef<HTMLInputElement>(null)
 
-    async function handleSubmit(e: React.FormEvent) {
+    // Keeps the field ready for a card tap (once IPC lands) or a keyboard
+    // without requiring a click first.
+    useEffect(() => {
+        const refocus = () => inputRef.current?.focus()
+        refocus()
+        window.addEventListener("click", refocus)
+        return () => window.removeEventListener("click", refocus)
+    }, [])
+
+    function handleSubmit(e: React.FormEvent) {
         e.preventDefault()
-        const trimmed = code.trim()
-        if (!trimmed || submitting) return
-        setSubmitting(true)
-        setError(null)
-        try {
-            await verifyCode(trimmed)
-            onAuthorized()
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to authorize kiosk")
-        } finally {
-            setSubmitting(false)
-        }
+        const value = raw.trim()
+        setRaw("")
+        if (value) onSubmit(value)
     }
 
     return (
-        <div className="min-h-screen flex flex-col items-center justify-center px-4 py-8 gap-6">
-            <div className="flex flex-col items-center gap-1 text-center">
-                <p className="text-xs font-semibold tracking-widest theme-subtext-color">SPROCKETSTATS</p>
-                <h1 className="text-3xl font-bold theme-h1-color">Attendance Kiosk</h1>
-            </div>
+        <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", px: 2, py: 4, gap: 3 }}>
+            <Stack sx={{ alignItems: "center", gap: 0.5, textAlign: "center" }}>
+                <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 2 }}>
+                    SPROCKETSTATS
+                </Typography>
+                <Typography variant="h1">Attendance Kiosk</Typography>
+            </Stack>
 
-            <form
-                onSubmit={(e) => void handleSubmit(e)}
-                className="w-full max-w-md rounded-xl border p-6 flex flex-col gap-4 backdrop-blur-sm"
-                style={cardStyle}
+            <Paper
+                component="form"
+                onSubmit={handleSubmit}
+                variant="outlined"
+                sx={{ width: "100%", maxWidth: 420, p: 3, display: "flex", flexDirection: "column", gap: 2 }}
             >
-                <div className="flex items-center gap-3">
-                    <ShieldCheck size={22} className="theme-text-contrast shrink-0" />
-                    <div>
-                        <p className="text-xs font-semibold tracking-wider theme-subtext-color">KIOSK SETUP</p>
-                        <h2 className="text-lg font-bold theme-text">Authorize this kiosk</h2>
-                    </div>
-                </div>
+                <Stack direction="row" sx={{ alignItems: "center", gap: 1.5 }}>
+                    <ShieldCheckIcon color="primary" fontSize="medium" />
+                    <Box>
+                        <Typography variant="overline" color="text.secondary" sx={{ letterSpacing: 1 }}>
+                            KIOSK SETUP
+                        </Typography>
+                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                            Authorize this kiosk
+                        </Typography>
+                    </Box>
+                </Stack>
 
-                <p className="text-sm theme-subtext-color leading-relaxed">
-                    Enter your offline code to unlock this device for attendance
-                    check-ins. It stays authorized until it's logged out.
-                </p>
+                <Typography variant="body2" color="text.secondary">
+                    Tap an admin's card, or type their offline code, to unlock this
+                    device for attendance check-ins. It stays authorized until it's
+                    logged out.
+                </Typography>
 
-                <div className="flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5" style={fieldStyle}>
-                    <KeyRound size={16} className="theme-subtext-color shrink-0" />
-                    <input
-                        type="password"
-                        value={code}
-                        onChange={(e) => setCode(e.target.value)}
-                        placeholder="Offline code"
-                        autoFocus
-                        autoComplete="off"
-                        className="w-full bg-transparent outline-none text-sm theme-text placeholder:opacity-60"
-                    />
-                </div>
+                <TextField
+                    inputRef={inputRef}
+                    type="password"
+                    value={raw}
+                    onChange={(e) => setRaw(digitsOnly(e.target.value))}
+                    onBlur={() => inputRef.current?.focus()}
+                    placeholder="Card tap or offline code"
+                    autoFocus
+                    fullWidth
+                    disabled={authorizing}
+                    slotProps={{
+                        input: { startAdornment: <KeyIcon fontSize="small" sx={{ mr: 1, color: "text.secondary" }} /> },
+                        htmlInput: { inputMode: "numeric", pattern: "[0-9]*", maxLength: CARD_ID_LENGTH },
+                    }}
+                />
 
-                <button
+                <Button
                     type="submit"
-                    disabled={submitting || !code.trim()}
-                    className="flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-60"
-                    style={{ background: "var(--theme-text-contrast)", color: "var(--theme-bg)" }}
+                    variant="contained"
+                    disabled={authorizing || !raw.trim()}
+                    startIcon={<ShieldCheckIcon />}
+                    size="large"
                 >
-                    <ShieldCheck size={16} />
-                    {submitting ? "Authorizing…" : "Authorize kiosk"}
-                </button>
+                    {authorizing ? "Authorizing…" : "Authorize kiosk"}
+                </Button>
 
-                {error && (
-                    <p className="text-sm px-3 py-2 rounded-lg border theme-subtext-color theme-border"
-                       style={{ background: "color-mix(in oklch, var(--theme-border) 40%, transparent)" }}>
-                        {error}
-                    </p>
-                )}
-            </form>
-        </div>
+                {toast?.kind === "error" && <Alert severity="error">{toast.message}</Alert>}
+            </Paper>
+        </Box>
     )
 }

@@ -71,6 +71,7 @@ dependencies = [
  "enigo",
  "log",
  "pcsc",
+ "serde",
  "tauri",
  "tauri-build",
  "tauri-plugin-log",
